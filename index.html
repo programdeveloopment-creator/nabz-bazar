@@ -54,73 +54,77 @@ a{color:#5967e8;text-decoration:none}.empty{padding:24px;text-align:center;color
 </div>
 <div class="section-head"><h2>نمای بازار</h2><span>اطلاعات دریافتی از TGJU</span></div>
 <div class="panel"><div class="market-list" id="marketList"><div class="empty">پس از دریافت قیمت‌ها، خلاصه بازار اینجا نمایش داده می‌شود.</div></div></div>
-<div class="note">قیمت و درصد تغییر از صفحه شاخص‌های <a href="https://www.tgju.org/" target="_blank">TGJU</a> خوانده می‌شود. اطلاعات ممکن است با تأخیر منبع یا محدودیت اتصال مواجه شود؛ این داشبورد ابزار اطلاع‌رسانی است و توصیه خرید یا فروش نیست.</div>
+<div class="note">قیمت و درصد تغییر از دادهٔ JSON عمومی مبتنی بر <a href="https://www.tgju.org/" target="_blank">TGJU</a> دریافت می‌شود. اطلاعات ممکن است با تأخیر منبع یا محدودیت اتصال مواجه شود؛ این داشبورد ابزار اطلاع‌رسانی است و توصیه خرید یا فروش نیست.</div>
 </div>
 <nav class="bottom-nav"><div class="nav-inner"><button class="nav active" onclick="navTo('home',this)"><i>⌂</i>خانه</button><button class="nav" onclick="openCalc(this)"><i>▦</i>محاسبه‌گر</button><button class="nav" onclick="openWatch(this)"><i>☆</i>علاقه‌مندی</button><button class="nav" onclick="openInfo(this)"><i>☷</i>درباره داده</button></div></nav>
 <div class="modal" id="modal" onclick="if(event.target===this)closeModal()"><section class="sheet"><div class="sheet-head"><h3 id="modalTitle">ابزار</h3><button class="close" onclick="closeModal()">×</button></div><div id="modalBody"></div></section></div>
 <script>
-const proxy=u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u);
+const DATA_URL='https://raw.githubusercontent.com/hidevs/tabloo/main/data/latest.json';
 const assets=[
- {key:'geram18',name:'طلای ۱۸ عیار',unit:'ریال / گرم',icon:'✦',color:'#d59b26',tint:'#fff6df',url:'https://www.tgju.org/profile/geram18'},
- {key:'price_dollar_rl',name:'دلار آزاد',unit:'ریال',icon:'＄',color:'#299b79',tint:'#e7f8f1',url:'https://www.tgju.org/profile/price_dollar_rl'},
- {key:'silver_999',name:'نقره ۹۹۹',unit:'ریال / گرم',icon:'◇',color:'#71809c',tint:'#edf1f8',url:'https://www.tgju.org/profile/silver_999'},
- {key:'geram24',name:'طلای ۲۴ عیار',unit:'ریال / گرم',icon:'✧',color:'#c68a26',tint:'#fff4df',url:'https://www.tgju.org/profile/geram24'}
+ {key:'GOLD_18K_IRR',name:'طلای ۱۸ عیار',unit:'ریال / گرم',icon:'✦',color:'#d59b26',tint:'#fff6df'},
+ {key:'USD_IRR_FREE',name:'دلار آزاد',unit:'ریال',icon:'＄',color:'#299b79',tint:'#e7f8f1'},
+ {key:'SILVER_999_IRR',name:'نقره ۹۹۹',unit:'ریال / گرم',icon:'◇',color:'#71809c',tint:'#edf1f8'},
+ {key:'GOLD_24K_IRR',name:'طلای ۲۴ عیار',unit:'ریال / گرم',icon:'✧',color:'#c68a26',tint:'#fff4df'}
 ];
 let live={},favorites=JSON.parse(localStorage.getItem('nb_favs')||'[]'),busy=false,lastFetch=null;
-const faNum=s=>String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-const numberText=s=>{let t=faNum(s).replace(/[٬,،]/g,'').replace(/[^\d.-]/g,'');return t?Number(t):null};
 const fmt=n=>Number(n).toLocaleString('fa-IR',{maximumFractionDigits:2});
-function extract(html){
- const doc=new DOMParser().parseFromString(html,'text/html');
- const text=doc.body.innerText||doc.body.textContent||'';
- const rows=[...doc.querySelectorAll('tr')].map(tr=>[...tr.querySelectorAll('th,td')].map(x=>x.innerText.trim()));
- let price=null,change=null,high=null,low=null,stamp=null;
- for(const row of rows){const label=faNum(row[0]||'').replace(/\s/g,'');const val=row.slice(1).join(' ');
-  if(/^(نرخفعلی|قیمتفعلی)$/.test(label))price=numberText(val);
-  if(/درصدتغییرنسبتبهروگذشته/.test(label)) {const m=val.match(/-?[\d۰-۹٠-٩.,٬]+/);if(m)change=numberText(m[0]);}
-  if(/بالاترینقیمتروز/.test(label))high=numberText(val);
-  if(/پایینترینقیمتروز/.test(label))low=numberText(val);
-  if(/زمانثبتآخریننرخ/.test(label))stamp=val;
- }
- if(price===null){const m=text.match(/نرخ فعلی\s*[:：]?\s*([\d۰-۹٠-٩,٬]+)/);if(m)price=numberText(m[1]);}
- if(change===null){const m=text.match(/درصد تغییر نسبت به روز گذشته\s*([\d۰-۹٠-٩.,٬-]+)\s*%?/);if(m)change=numberText(m[1]);}
- return {price,change,high,low,stamp};
-}
-async function getOne(a){
- const urls=[proxy(a.url), 'https://corsproxy.io/?url='+encodeURIComponent(a.url)];
- let last;
- for(const u of urls){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const h=await r.text();const d=extract(h);if(d.price!==null)return d;throw Error('قیمت در پاسخ پیدا نشد');}catch(e){last=e;}}
- throw last||Error('اتصال ناموفق');
+async function refresh(){
+ if(busy)return;
+ busy=true;
+ document.getElementById('connection').textContent='در حال دریافت';
+ try{
+  const response=await fetch(DATA_URL+'?v='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const payload=await response.json();
+  const categories=payload?.data?.categories;
+  if(!categories)throw new Error('ساختار داده نامعتبر است');
+  const rows=Object.values(categories).flat();
+  const bySymbol=new Map(rows.map(item=>[item.symbol,item]));
+  let good=0;
+  for(const asset of assets){
+   const item=bySymbol.get(asset.key);
+   if(item && item.price!==null && item.price!==undefined){
+    live[asset.key]={
+     price:Number(item.price),
+     change:item.change_pct===null||item.change_pct===undefined?null:Number(item.change_pct),
+     high:item.high===null?null:Number(item.high),
+     low:item.low===null?null:Number(item.low),
+     stamp:item.timestamp_jalali||item.timestamp_tehran||'آخرین نرخ منتشرشده',
+     stale:Boolean(item.stale)
+    };
+    good++;
+   }
+  }
+  lastFetch=new Date();
+  render();
+  document.getElementById('connection').textContent=good===4?'دریافت موفق':good?'دریافت ناقص':'قیمت موجود نیست';
+  if(good===0)throw new Error('هیچ‌یک از نمادها در پاسخ پیدا نشد');
+ }catch(error){
+  console.error('Market data error:',error);
+  document.getElementById('connection').textContent='خطا در دریافت';
+  if(!lastFetch)render();
+ }finally{busy=false;}
 }
 function render(){
  const root=document.getElementById('assets');
  root.innerHTML=assets.map((a,i)=>{const d=live[a.key];if(!d)return `<article class="asset" style="--accent:${a.color};--tint:${a.tint};animation-delay:${i*.07}s"><div class="asset-head"><span class="asset-name">${a.name}</span><span class="coin-icon">${a.icon}</span></div><div class="value">—</div><div class="asset-foot"><span class="delta neutral">قیمت دریافت نشد</span><span class="stamp">اتصال را بررسی کن</span></div></article>`;
  const pct=d.change,cls=pct>0?'up':pct<0?'down':'neutral',sym=pct>0?'▲':pct<0?'▼':'•';
- return `<article class="asset" style="--accent:${a.color};--tint:${a.tint};animation-delay:${i*.07}s" onclick="openDetail('${a.key}')"><div class="asset-head"><span class="asset-name">${a.name}</span><span style="display:flex;align-items:center;gap:5px"><button class="star ${favorites.includes(a.key)?'on':''}" onclick="event.stopPropagation();toggleFav('${a.key}')">${favorites.includes(a.key)?'★':'☆'}</button><span class="coin-icon">${a.icon}</span></span></div><div class="value">${fmt(d.price)}<span class="unit">${a.unit}</span></div><div class="asset-foot"><span class="delta ${cls}">${sym} ${pct===null?'—':(pct>0?'+':'')+fmt(pct)+'٪'}</span><span class="stamp">${d.stamp||'آخرین نرخ TGJU'}</span></div></article>`;
+ return `<article class="asset" style="--accent:${a.color};--tint:${a.tint};animation-delay:${i*.07}s" onclick="openDetail('${a.key}')"><div class="asset-head"><span class="asset-name">${a.name}</span><span style="display:flex;align-items:center;gap:5px"><button class="star ${favorites.includes(a.key)?'on':''}" onclick="event.stopPropagation();toggleFav('${a.key}')">${favorites.includes(a.key)?'★':'☆'}</button><span class="coin-icon">${a.icon}</span></span></div><div class="value">${fmt(d.price)}<span class="unit">${a.unit}</span></div><div class="asset-foot"><span class="delta ${cls}">${sym} ${pct===null?'—':(pct>0?'+':'')+fmt(pct)+'٪'}</span><span class="stamp">${(d.stale?'داده قدیمی · ':'')+(d.stamp||'آخرین نرخ TGJU')}</span></div></article>`;
  }).join('');
  const vals=assets.map(a=>live[a.key]).filter(Boolean),up=vals.filter(x=>x.change>0).length,down=vals.filter(x=>x.change<0).length;
  document.getElementById('upCount').textContent=fmt(up);document.getElementById('downCount').textContent=fmt(down);
  document.getElementById('lastUpdate').textContent=lastFetch?lastFetch.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}):'—';
  document.getElementById('marketList').innerHTML=assets.map(a=>{const d=live[a.key];return `<div class="row"><span>${a.name}</span><span><b>${d?fmt(d.price):'—'}</b> <small>${d&&d.change!==null?(d.change>0?'+':'')+fmt(d.change)+'٪':'در انتظار'}</small></span></div>`}).join('');
 }
-async function refresh(){
- if(busy)return;busy=true;document.getElementById('connection').textContent='در حال دریافت';
- const results=await Promise.allSettled(assets.map(getOne));
- results.forEach((r,i)=>{if(r.status==='fulfilled')live[assets[i].key]=r.value;});
- lastFetch=new Date();render();
- const good=results.filter(x=>x.status==='fulfilled').length;
- document.getElementById('connection').textContent=good===4?'متصل به TGJU':good?'اتصال ناقص':'عدم اتصال';
- busy=false;
-}
 function toggleFav(k){favorites=favorites.includes(k)?favorites.filter(x=>x!==k):[...favorites,k];localStorage.setItem('nb_favs',JSON.stringify(favorites));render();}
 function openModal(title,html){document.getElementById('modalTitle').textContent=title;document.getElementById('modalBody').innerHTML=html;document.getElementById('modal').classList.add('show');document.body.style.overflow='hidden'}
 function closeModal(){document.getElementById('modal').classList.remove('show');document.body.style.overflow=''}
-function openCalc(){openModal('ماشین‌حساب ارزش طلا',`<div class="field"><label>نوع طلا</label><select id="calcType"><option value="geram18">طلای ۱۸ عیار</option><option value="geram24">طلای ۲۴ عیار</option></select></div><div class="field"><label>وزن به گرم</label><input id="weight" type="number" inputmode="decimal" placeholder="مثلاً ۲.۵"></div><div class="field"><label>اجرت و مالیات (درصد اختیاری)</label><input id="extra" type="number" inputmode="decimal" value="0"></div><button class="action" onclick="calculate()">محاسبه قیمت تقریبی</button><div class="result"><span>ارزش بر اساس آخرین نرخ TGJU</span><b id="calcResult">—</b></div><div class="note">این محاسبه بر اساس نرخ خام ثبت‌شده است و هزینه‌های واقعی خرید، فروش، اجرت و مالیات ممکن است متفاوت باشد.</div>`)}
+function openCalc(){openModal('ماشین‌حساب ارزش طلا',`<div class="field"><label>نوع طلا</label><select id="calcType"><option value="GOLD_18K_IRR">طلای ۱۸ عیار</option><option value="GOLD_24K_IRR">طلای ۲۴ عیار</option></select></div><div class="field"><label>وزن به گرم</label><input id="weight" type="number" inputmode="decimal" placeholder="مثلاً ۲.۵"></div><div class="field"><label>اجرت و مالیات (درصد اختیاری)</label><input id="extra" type="number" inputmode="decimal" value="0"></div><button class="action" onclick="calculate()">محاسبه قیمت تقریبی</button><div class="result"><span>ارزش بر اساس آخرین نرخ TGJU</span><b id="calcResult">—</b></div><div class="note">این محاسبه بر اساس نرخ خام ثبت‌شده است و هزینه‌های واقعی خرید، فروش، اجرت و مالیات ممکن است متفاوت باشد.</div>`)}
 function calculate(){const k=document.getElementById('calcType').value,w=Number(document.getElementById('weight').value),e=Number(document.getElementById('extra').value)||0,d=live[k];document.getElementById('calcResult').textContent=d&&w>0?fmt(d.price*w*(1+e/100))+' ریال':'ابتدا نرخ معتبر و وزن را وارد کن';}
 function openWatch(){const list=assets.filter(a=>favorites.includes(a.key));openModal('علاقه‌مندی‌های من',list.length?list.map(a=>`<div class="row"><span>${a.name}</span><b>${live[a.key]?fmt(live[a.key].price)+' ریال':'—'} <button class="star on" onclick="toggleFav('${a.key}');openWatch()">★</button></b></div>`).join(''):'<div class="empty">هنوز موردی ذخیره نکردی. با ستاره روی کارت‌ها اضافه کن.</div>')}
-function openInfo(){openModal('وضعیت و منبع اطلاعات',`<div class="panel"><div class="row"><span>منبع قیمت</span><b>TGJU.org</b></div><div class="row"><span>روش دریافت</span><b>صفحه رسمی هر نماد</b></div><div class="row"><span>آخرین بررسی برنامه</span><b>${lastFetch?lastFetch.toLocaleTimeString('fa-IR'):'—'}</b></div><div class="row"><span>تعداد نرخ‌های دریافت‌شده</span><b>${fmt(Object.keys(live).length)} از ۴</b></div></div><p class="note">برنامه هر ۶۰ ثانیه صفحه‌های TGJU را دوباره بررسی می‌کند. زمان و درصد تغییر از اطلاعات خود نماد در TGJU خوانده می‌شود. ممکن است TGJU نرخ یک بازار را دیرتر به‌روزرسانی کند یا اتصال واسط موقتاً در دسترس نباشد.</p><a href="https://www.tgju.org/" target="_blank">مشاهده وب‌سایت رسمی TGJU ↗</a>`)}
-function openDetail(k){const a=assets.find(x=>x.key===k),d=live[k];if(!d)return;const lo=d.low?fmt(d.low):'—',hi=d.high?fmt(d.high):'—';openModal(a.name,`<div class="result"><span>آخرین قیمت ثبت‌شده در TGJU</span><b>${fmt(d.price)} ریال</b><span>${d.change===null?'درصد تغییر در صفحه پیدا نشد':(d.change>0?'+':'')+fmt(d.change)+'٪ تغییر نسبت به روز گذشته'}</span></div><div class="panel"><div class="row"><span>بالاترین قیمت روز</span><b>${hi}</b></div><div class="row"><span>پایین‌ترین قیمت روز</span><b>${lo}</b></div><div class="row"><span>زمان اعلام‌شده در صفحه</span><b>${d.stamp||'—'}</b></div></div><button class="action" onclick="window.open('${a.url}','_blank')">مشاهده صفحه رسمی این نماد در TGJU</button>`)}
+function openInfo(){openModal('وضعیت و منبع اطلاعات',`<div class="panel"><div class="row"><span>منبع قیمت</span><b>TGJU.org</b></div><div class="row"><span>روش دریافت</span><b>صفحه رسمی هر نماد</b></div><div class="row"><span>آخرین بررسی برنامه</span><b>${lastFetch?lastFetch.toLocaleTimeString('fa-IR'):'—'}</b></div><div class="row"><span>تعداد نرخ‌های دریافت‌شده</span><b>${fmt(Object.keys(live).length)} از ۴</b></div></div><p class="note">برنامه هر ۵ دقیقه دادهٔ منتشرشده از TGJU را بررسی می‌کند. منبع عمومی این داده‌ها معمولاً هر ۳۰ دقیقه به‌روزرسانی می‌شود؛ بنابراین قیمت‌ها لحظه‌ای و تیک‌به‌تیک نیستند.</p><a href="https://www.tgju.org/" target="_blank">مشاهده وب‌سایت رسمی TGJU ↗</a>`)}
+function openDetail(k){const a=assets.find(x=>x.key===k),d=live[k];if(!d)return;const lo=d.low?fmt(d.low):'—',hi=d.high?fmt(d.high):'—';openModal(a.name,`<div class="result"><span>آخرین قیمت ثبت‌شده در TGJU</span><b>${fmt(d.price)} ریال</b><span>${d.change===null?'درصد تغییر در صفحه پیدا نشد':(d.change>0?'+':'')+fmt(d.change)+'٪ تغییر نسبت به روز گذشته'}</span></div><div class="panel"><div class="row"><span>بالاترین قیمت روز</span><b>${hi}</b></div><div class="row"><span>پایین‌ترین قیمت روز</span><b>${lo}</b></div><div class="row"><span>زمان اعلام‌شده در صفحه</span><b>${d.stamp||'—'}</b></div></div><a class="action" style="display:block;text-align:center;text-decoration:none" href="https://www.tgju.org/" target="_blank" rel="noopener">مشاهده وب‌سایت TGJU</a>`)}
 function navTo(id,el){document.querySelectorAll('.nav').forEach(x=>x.classList.remove('active'));el.classList.add('active');window.scrollTo({top:0,behavior:'smooth'})}
 setInterval(()=>document.getElementById('clock').textContent=new Date().toLocaleTimeString('fa-IR'),1000);
-refresh();setInterval(refresh,60000);
+refresh();setInterval(refresh,300000);
 </script></body></html>
